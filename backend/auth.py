@@ -4,6 +4,7 @@ from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
+from sqlalchemy import text
 from database import SessionLocal, User
 import secrets
 
@@ -47,17 +48,70 @@ def get_current_user(
     
     try:
         payload = jwt.decode(credentials.credentials, SECRET_KEY, algorithms=[ALGORITHM])
+        # Token should contain either username (sub) or user_id
         username: str = payload.get("sub")
         user_type: str = payload.get("user_type")
         user_id: int = payload.get("user_id")
-        
-        if username is None or user_type is None or user_id is None:
+
+        if user_id is None and username is None:
             raise credentials_exception
     except JWTError:
         raise credentials_exception
-    
-    user = db.query(User).filter(User.username == username).first()
-    if user is None:
+    # Prefer lookup by user_id if present (more robust), otherwise by username
+    if user_id is not None:
+        user = db.query(User).filter(User.user_id == user_id).first()
+    else:
+        user = db.query(User).filter(User.username == username).first()
+
+    if user is None or not getattr(user, "is_active", True):
+        # user not found or inactive
         raise credentials_exception
-    
+
     return user
+
+
+def get_user_by_username(username: str, db: Session):
+    return db.query(User).filter(User.username == username).first()
+
+
+def get_user_by_id(user_id: int, db: Session):
+    return db.query(User).filter(User.user_id == user_id).first()
+
+
+def create_user(db: Session, username: str, email: str, password: str, first_name: str, last_name: str, phone_number: str = None, user_type: str = "user"):
+    """Create a new user using `password_hash` column and default fields from the schema."""
+    hashed = get_password_hash(password)
+    user = User(
+        username=username,
+        email=email,
+        password_hash=hashed,
+        first_name=first_name,
+        last_name=last_name,
+        phone_number=phone_number,
+        user_type=user_type,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def get_user_loyalty_level(db: Session, user_id: int):
+    """Call the DB function GetUserLoyaltyLevel if present; fallback to simple mapping."""
+    try:
+        # Use a raw SQL call to the stored function if available
+        result = db.execute(text("SELECT GetUserLoyaltyLevel(:uid)"), {"uid": user_id}).scalar()
+        return result
+    except Exception:
+        # Fallback: map loyalty_points to level
+        user = get_user_by_id(user_id, db)
+        if not user:
+            return None
+        points = getattr(user, "loyalty_points", 0) if hasattr(user, "loyalty_points") else 0
+        if points >= 1000:
+            return "Platinum"
+        if points >= 500:
+            return "Gold"
+        if points >= 100:
+            return "Silver"
+        return "Bronze"

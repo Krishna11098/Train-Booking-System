@@ -16,6 +16,8 @@ const UserDashboard = () => {
   });
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("search");
+  const [loyalty, setLoyalty] = useState(null);
+  const [loyaltyPoints, setLoyaltyPoints] = useState(null);
 
   useEffect(() => {
     const loadInitialData = async () => {
@@ -31,6 +33,8 @@ const UserDashboard = () => {
         // Fetch all available trains
         const trainsResponse = await axios.get(`${API_BASE}/trains`);
         setTrains(trainsResponse.data);
+        // fetch profile to get loyalty points
+        fetchProfile();
       } catch (error) {
         console.error("Error loading initial data:", error);
       }
@@ -38,6 +42,24 @@ const UserDashboard = () => {
     
     loadInitialData();
   }, [API_BASE]);
+
+  const fetchLoyalty = async () => {
+    try {
+      const res = await axios.get(`${API_BASE}/procedures/loyalty_level/${user.user_id}`);
+      setLoyalty(res.data.loyalty_level);
+    } catch (err) {
+      console.error("Error fetching loyalty:", err);
+    }
+  };
+
+  const fetchProfile = async () => {
+    try {
+      const res = await axios.get(`${API_BASE}/me`);
+      setLoyaltyPoints(res.data.loyalty_points);
+    } catch (err) {
+      console.error("Error fetching profile:", err);
+    }
+  };
 
   const fetchBookings = async () => {
     try {
@@ -94,6 +116,11 @@ const UserDashboard = () => {
           <h1>Train Booking System</h1>
           <div className="user-info">
             <span>Welcome, {user?.username}</span>
+            <button onClick={fetchLoyalty} className="small-button" style={{ marginLeft: 12 }}>
+              My Loyalty
+            </button>
+            {loyalty && <span style={{ marginLeft: 8 }}>Level: {loyalty}</span>}
+            {loyaltyPoints !== null && <span style={{ marginLeft: 8 }}>Points: {loyaltyPoints}</span>}
             <button onClick={handleLogout} className="logout-button">
               Logout
             </button>
@@ -313,6 +340,25 @@ const UserDashboard = () => {
                       <p className="payment-status">
                         Payment: {booking.payment_status}
                       </p>
+                      {booking.booking_status !== 'cancelled' && booking.booking_status !== 'completed' && (
+                        <button
+                          className="cancel-button"
+                          onClick={async () => {
+                            if (!window.confirm('Are you sure you want to cancel this booking?')) return;
+                            try {
+                              await axios.post(`${API_BASE}/bookings/${booking.booking_id}/cancel`);
+                              alert('Booking cancelled');
+                              fetchBookings();
+                              searchTrains();
+                              fetchProfile();
+                            } catch (err) {
+                              alert('Cancellation failed: ' + (err.response?.data?.detail || err.message));
+                            }
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}

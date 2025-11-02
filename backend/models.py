@@ -1,6 +1,7 @@
 from pydantic import BaseModel, EmailStr
 from datetime import datetime
 from typing import Optional, List
+from decimal import Decimal
 
 # User Models
 class UserBase(BaseModel):
@@ -21,6 +22,7 @@ class UserLogin(BaseModel):
 class UserResponse(UserBase):
     user_id: int
     user_type: str
+    loyalty_points: int
     is_active: bool
     created_at: datetime
 
@@ -37,7 +39,7 @@ class TrainBase(BaseModel):
     departure_time: datetime
     arrival_time: datetime
     total_seats: int
-    base_fare: float
+    base_fare: Decimal
     train_type: Optional[str] = "Express"
 
 class TrainCreate(TrainBase):
@@ -66,7 +68,7 @@ class BookingResponse(BaseModel):
     train_id: int
     booking_date: datetime
     passengers_count: int
-    total_amount: float
+    total_amount: Decimal
     booking_status: str
     payment_status: str
     pnr_number: str

@@ -23,6 +23,10 @@ const AdminDashboard = () => {
     train_type: "Express",
   });
   const [activeTab, setActiveTab] = useState("trains");
+  const [procResult, setProcResult] = useState(null);
+  const [procLoading, setProcLoading] = useState(false);
+  const [revenueRailwayId, setRevenueRailwayId] = useState(1);
+  const [procBookData, setProcBookData] = useState({ p_user_id: "", p_train_id: "", p_passengers_count: 1, p_payment_method: "credit_card" });
 
   useEffect(() => {
     fetchTrains();
@@ -146,6 +150,12 @@ const AdminDashboard = () => {
             className={`nav-button ${activeTab === "bookings" ? "active" : ""}`}
           >
             All Bookings
+          </button>
+          <button
+            onClick={() => setActiveTab("procedures")}
+            className={`nav-button ${activeTab === "procedures" ? "active" : ""}`}
+          >
+            Procedures
           </button>
         </div>
       </nav>
@@ -563,9 +573,136 @@ const AdminDashboard = () => {
                       <p className="payment-status">
                         Payment: {booking.payment_status}
                       </p>
+                      {booking.booking_status !== 'cancelled' && booking.booking_status !== 'completed' && (
+                        <button
+                          className="cancel-button"
+                          onClick={async () => {
+                            if (!window.confirm('Cancel this booking?')) return;
+                            try {
+                              await axios.post(`${API_BASE}/bookings/${booking.booking_id}/cancel`);
+                              alert('Booking cancelled');
+                              fetchBookings();
+                              fetchTrains();
+                            } catch (err) {
+                              alert('Cancellation failed: ' + (err.response?.data?.detail || err.message));
+                            }
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === "procedures" && (
+          <div className="tab-content">
+            <div className="card">
+              <h2>Database Procedures</h2>
+
+              <div style={{ marginBottom: 16 }}>
+                <label>Generate Revenue Report (railway id): </label>
+                <input
+                  type="number"
+                  value={revenueRailwayId}
+                  onChange={(e) => setRevenueRailwayId(parseInt(e.target.value))}
+                  className="form-input"
+                  style={{ width: 120, display: "inline-block", marginLeft: 8 }}
+                />
+                <button
+                  onClick={async () => {
+                    setProcLoading(true);
+                    setProcResult(null);
+                    try {
+                      const res = await axios.get(`${API_BASE}/procedures/revenue_report/${revenueRailwayId}`);
+                      setProcResult(res.data);
+                    } catch (err) {
+                      setProcResult({ error: err.response?.data || err.message });
+                    }
+                    setProcLoading(false);
+                  }}
+                  className="submit-button"
+                  style={{ marginLeft: 8 }}
+                >
+                  Run
+                </button>
+              </div>
+
+              <div style={{ marginBottom: 16 }}>
+                <label>Analyze User Activity: </label>
+                <button
+                  onClick={async () => {
+                    setProcLoading(true);
+                    setProcResult(null);
+                    try {
+                      const res = await axios.get(`${API_BASE}/procedures/analyze_user_activity`);
+                      setProcResult(res.data);
+                    } catch (err) {
+                      setProcResult({ error: err.response?.data || err.message });
+                    }
+                    setProcLoading(false);
+                  }}
+                  className="submit-button"
+                  style={{ marginLeft: 8 }}
+                >
+                  Run
+                </button>
+              </div>
+
+              <div style={{ marginBottom: 16 }}>
+                <label>Schedule Train Maintenance: </label>
+                <button
+                  onClick={async () => {
+                    setProcLoading(true);
+                    setProcResult(null);
+                    try {
+                      const res = await axios.get(`${API_BASE}/procedures/schedule_maintenance`);
+                      setProcResult(res.data);
+                    } catch (err) {
+                      setProcResult({ error: err.response?.data || err.message });
+                    }
+                    setProcLoading(false);
+                  }}
+                  className="submit-button"
+                  style={{ marginLeft: 8 }}
+                >
+                  Run
+                </button>
+              </div>
+
+              <hr />
+              <h3>Call BookTrainTickets (stored procedure)</h3>
+              <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+                <input placeholder="User ID" className="form-input" value={procBookData.p_user_id} onChange={(e)=>setProcBookData({...procBookData, p_user_id: e.target.value})} />
+                <input placeholder="Train ID" className="form-input" value={procBookData.p_train_id} onChange={(e)=>setProcBookData({...procBookData, p_train_id: e.target.value})} />
+                <input placeholder="Passengers" type="number" className="form-input" value={procBookData.p_passengers_count} onChange={(e)=>setProcBookData({...procBookData, p_passengers_count: parseInt(e.target.value)})} />
+                <select className="form-input" value={procBookData.p_payment_method} onChange={(e)=>setProcBookData({...procBookData, p_payment_method: e.target.value})}>
+                  <option value="credit_card">Credit Card</option>
+                  <option value="debit_card">Debit Card</option>
+                  <option value="upi">UPI</option>
+                  <option value="net_banking">Net Banking</option>
+                </select>
+                <button className="submit-button" onClick={async ()=>{
+                  setProcLoading(true); setProcResult(null);
+                  try{
+                    const res = await axios.post(`${API_BASE}/procedures/book_train_tickets`, procBookData);
+                    setProcResult(res.data);
+                  }catch(err){ setProcResult({ error: err.response?.data || err.message }); }
+                  setProcLoading(false);
+                }}>Call</button>
+              </div>
+
+              <div className="proc-result">
+                {procLoading && <p>Running...</p>}
+                {procResult && (
+                  <pre style={{ whiteSpace: "pre-wrap", maxHeight: 400, overflow: "auto" }}>
+                    {JSON.stringify(procResult, null, 2)}
+                  </pre>
+                )}
               </div>
             </div>
           </div>

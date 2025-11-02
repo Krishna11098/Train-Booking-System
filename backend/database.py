@@ -1,16 +1,19 @@
-from sqlalchemy import create_engine, Column, Integer, String, DateTime, Float, Boolean, Enum, ForeignKey
+from sqlalchemy import create_engine, Column, Integer, String, DateTime, Float, Boolean, ForeignKey, Numeric, Text
+from sqlalchemy import JSON as SA_JSON
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
 import enum
 from datetime import datetime
-import os
 
-# Use SQLite for simplicity
-DATABASE_URL = "sqlite:///./train_booking.db"
+# ✅ MySQL database URL
+DATABASE_URL = "mysql+pymysql://root:krishnat05!@localhost:3306/dbms_proj"
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+# ✅ Use pool_pre_ping instead of SQLite-specific args
+engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
+
 
 class UserType(enum.Enum):
     admin = "admin"
@@ -51,6 +54,7 @@ class User(Base):
     last_name = Column(String(50), nullable=False)
     phone_number = Column(String(15))
     user_type = Column(String(10), default="user")  # Changed from Enum to String
+    loyalty_points = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.utcnow)
     is_active = Column(Boolean, default=True)
     
@@ -103,7 +107,7 @@ class Booking(Base):
     train_id = Column(Integer, ForeignKey("trains.train_id"))
     booking_date = Column(DateTime, default=datetime.utcnow)
     passengers_count = Column(Integer, nullable=False)
-    total_amount = Column(Float, nullable=False)
+    total_amount = Column(Numeric(10,2), nullable=False)
     booking_status = Column(String(20), default="confirmed")  # Changed from Enum
     payment_status = Column(String(20), default="pending")  # Changed from Enum
     pnr_number = Column(String(10), unique=True, nullable=False)
@@ -118,7 +122,7 @@ class Payment(Base):
     
     payment_id = Column(Integer, primary_key=True, index=True)
     booking_id = Column(Integer, ForeignKey("bookings.booking_id"))
-    payment_amount = Column(Float, nullable=False)
+    payment_amount = Column(Numeric(10,2), nullable=False)
     payment_method = Column(String(20), nullable=False)  # Changed from Enum
     payment_date = Column(DateTime, default=datetime.utcnow)
     transaction_id = Column(String(100), unique=True)
@@ -126,6 +130,57 @@ class Payment(Base):
     
     # Relationships
     booking = relationship("Booking", back_populates="payment")
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+
+    log_id = Column(Integer, primary_key=True, index=True)
+    table_name = Column(String(50), nullable=False)
+    action_type = Column(String(10), nullable=False)
+    record_id = Column(Integer, nullable=False)
+    old_data = Column(SA_JSON)
+    new_data = Column(SA_JSON)
+    changed_by = Column(Integer, ForeignKey("users.user_id"))
+    changed_at = Column(DateTime, default=datetime.utcnow)
+
+
+class RevenueStats(Base):
+    __tablename__ = "revenue_stats"
+
+    stat_id = Column(Integer, primary_key=True, index=True)
+    train_id = Column(Integer, ForeignKey("trains.train_id"))
+    total_bookings = Column(Integer, default=0)
+    total_revenue = Column(Numeric(15,2), default=0)
+    avg_booking_amount = Column(Numeric(10,2), default=0)
+    last_updated = Column(DateTime, default=datetime.utcnow)
+
+    train = relationship("Train")
+
+
+class UserActivityLog(Base):
+    __tablename__ = "user_activity_log"
+
+    activity_id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.user_id"))
+    activity_type = Column(String(50), nullable=False)
+    description = Column(Text)
+    activity_date = Column(DateTime, default=datetime.utcnow)
+
+    user = relationship("User")
+
+
+class TrainMaintenance(Base):
+    __tablename__ = "train_maintenance"
+
+    maintenance_id = Column(Integer, primary_key=True, index=True)
+    train_id = Column(Integer, ForeignKey("trains.train_id"))
+    maintenance_type = Column(String(50), nullable=False)
+    description = Column(Text)
+    scheduled_date = Column(DateTime)
+    status = Column(String(20), default="scheduled")
+
+    train = relationship("Train")
 
 # Create tables
 def create_tables():
